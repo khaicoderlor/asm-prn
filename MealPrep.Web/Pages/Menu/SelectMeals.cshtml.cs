@@ -88,8 +88,14 @@ public class SelectMealsModel : PageModel
         if (sub == null)
             return new JsonResult(new { success = false, error = "Không tìm thấy gói đăng ký đang hoạt động." });
 
-        // Bữa 1 → Morning (1), Bữa 2 → Evening (3), Bữa 3 → Afternoon (2)
-        var slotMap = new[] { 1, 3, 2 };
+        // Slot map dựa theo DeliveryTimeSlot của subscription
+        // Morning=1, Afternoon=2, Evening=3
+        var slotMap = sub.DeliveryTimeSlot switch
+        {
+            "Morning" => new[] { 1, 2, 3 },
+            "Evening" => new[] { 3, 2, 1 },
+            _ => new[] { 2, 3, 1 }, // Afternoon (mặc định)
+        };
         var dto = new SaveDaySelectionsDto
         {
             Date = request.Date,
@@ -97,7 +103,7 @@ public class SelectMealsModel : PageModel
                 .MealIds.Select((id, index) => new SlotSelection
                 {
                     MealId = id,
-                    DeliverySlotId = index < slotMap.Length ? slotMap[index] : 1,
+                    DeliverySlotId = index < slotMap.Length ? slotMap[index] : slotMap[0],
                 })
                 .ToList(),
         };
@@ -173,8 +179,13 @@ public class SelectMealsModel : PageModel
             if (dayPlan.meal_ids == null || dayPlan.meal_ids.Count == 0)
                 continue;
 
-            // Bữa 1 → Morning (1), Bữa 2 → Evening (3), Bữa 3 → Afternoon (2)
-            var slotMap = new[] { 1, 3, 2 };
+            // Slot map dựa theo DeliveryTimeSlot của subscription
+            var slotMap = sub.DeliveryTimeSlot switch
+            {
+                "Morning" => new[] { 1, 2, 3 },
+                "Evening" => new[] { 3, 2, 1 },
+                _ => new[] { 2, 3, 1 }, // Afternoon (mặc định)
+            };
             var dto = new SaveDaySelectionsDto
             {
                 Date = date,
@@ -182,7 +193,7 @@ public class SelectMealsModel : PageModel
                     .meal_ids.Select((id, index) => new SlotSelection
                     {
                         MealId = id,
-                        DeliverySlotId = index < slotMap.Length ? slotMap[index] : 1,
+                        DeliverySlotId = index < slotMap.Length ? slotMap[index] : slotMap[0],
                     })
                     .ToList(),
             };

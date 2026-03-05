@@ -84,11 +84,13 @@ public class MealFeedbackService : IMealFeedbackService
 
     public async Task<List<PendingFeedbackDto>> GetPendingFeedbacksAsync(Guid userId)
     {
-        // Get all delivered OrderItems for this user
+        // Get all delivered/confirmed OrderItems for this user
         var deliveredItems = await _ctx
             .OrderItems.Include(oi => oi.Order)
             .Include(oi => oi.Meal)
-            .Where(oi => oi.Order!.UserId == userId && oi.Status == OrderItemStatus.Delivered)
+            .Where(oi => oi.Order!.UserId == userId
+                      && (oi.Status == OrderItemStatus.Delivered
+                          || oi.Status == OrderItemStatus.ConfirmedByUser))
             .ToListAsync();
 
         // Filter out items that already have a rating

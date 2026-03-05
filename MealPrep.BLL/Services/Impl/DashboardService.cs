@@ -91,7 +91,8 @@ public class DashboardService : IDashboardService
         var pendingFeedbackCount = await _ctx.OrderItems
             .Include(oi => oi.Order)
             .Where(oi => oi.Order!.UserId == userId
-                && oi.Status == BusinessObjects.Enums.OrderItemStatus.Delivered
+                && (oi.Status == BusinessObjects.Enums.OrderItemStatus.Delivered
+                    || oi.Status == BusinessObjects.Enums.OrderItemStatus.ConfirmedByUser)
                 && !ratedOrderItemIds.Contains(oi.Id))
             .CountAsync();
 

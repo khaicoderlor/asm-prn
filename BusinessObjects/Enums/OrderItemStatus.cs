@@ -13,5 +13,6 @@ namespace BusinessObjects.Enums
         Delivering = 3,
         Delivered = 4,
         Cancelled = 5,
+        ConfirmedByUser = 6,  // User đã xác nhận nhận từng món này
     }
 }   

@@ -3,6 +3,7 @@ using Amazon.S3;
 using MealPrep.BLL.Extensions;
 using MealPrep.DAL.Extensions;
 using MealPrep.Web.Hubs;
+using MealPrep.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -32,6 +33,9 @@ builder.Services.AddSingleton<IAmazonS3>(sp =>
 });
 
 builder.Services.AddBllServices();
+
+// Background job: tự động xác nhận đơn Delivered quá 60 phút
+builder.Services.AddHostedService<AutoConfirmBackgroundService>();
 
 builder.Services.AddSession(options =>
 {

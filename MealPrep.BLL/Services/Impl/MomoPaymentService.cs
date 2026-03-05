@@ -128,6 +128,10 @@ public class MomoPaymentService : IMomoService
         return BitConverter.ToString(hashBytes).Replace("-", "").ToLower();
     }
 
+    public string AccessKey =>
+        _configuration["Momo:AccessKey"]
+        ?? throw new InvalidOperationException("Momo:AccessKey is not configured");
+
     public bool VerifySignature(string rawData, string signature)
     {
         try

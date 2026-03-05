@@ -154,6 +154,7 @@ public class ShipperService : IShipperService
             throw new InvalidOperationException("Not all items have been delivered yet.");
 
         order.Status = OrderStatus.Delivered; // Shipper delivered; user confirms → ConfirmedByUser
+        order.DeliveredAt = DateTime.UtcNow; // ghi timestamp để auto-confirm sau 60 phút
         await _ctx.SaveChangesAsync();
         return order.UserId;
     }
@@ -193,6 +194,9 @@ public class ShipperService : IShipperService
         var order = await _ctx.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.ShipperId == shipperId)
             ?? throw new InvalidOperationException("Order not found or access denied.");
         order.Status = newStatus;
+        // Ghi timestamp khi chuyển sang Delivered để tính timeout 60 phút auto-confirm
+        if (newStatus == OrderStatus.Delivered)
+            order.DeliveredAt ??= DateTime.UtcNow;
         await _ctx.SaveChangesAsync();
     }
 

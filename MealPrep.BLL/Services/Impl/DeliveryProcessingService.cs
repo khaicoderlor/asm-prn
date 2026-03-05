@@ -252,8 +252,14 @@ public class DeliveryProcessingService : IDeliveryProcessingService
                             .ToList();
                     }
 
-                    // Bữa 1 → Morning (1), Bữa 2 → Evening (3), Bữa 3 → Afternoon (2)
-                    var slotMap = new[] { 1, 3, 2 };
+                    // Slot map dựa theo DeliveryTimeSlot của subscription
+                    // Morning=1, Afternoon=2, Evening=3
+                    var slotMap = subscription.DeliveryTimeSlot switch
+                    {
+                        "Morning" => new[] { 1, 2, 3 },
+                        "Evening" => new[] { 3, 2, 1 },
+                        _ => new[] { 2, 3, 1 }, // Afternoon (mặc định)
+                    };
                     for (var i = 0; i < mealsToUse.Count; i++)
                     {
                         var meal = mealsToUse[i];
@@ -264,7 +270,7 @@ public class DeliveryProcessingService : IDeliveryProcessingService
                             Quantity = 1,
                             Status = OrderItemStatus.Planned,
                             DeliveryAddress = subscription.User?.DeliveryAddress ?? "",
-                            DeliverySlotId = i < slotMap.Length ? slotMap[i] : 1,
+                            DeliverySlotId = i < slotMap.Length ? slotMap[i] : slotMap[0],
                         });
                     }
 

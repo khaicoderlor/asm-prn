@@ -28,6 +28,9 @@ namespace BusinessObjects.Entities
 
         public OrderStatus Status { get; set; } = OrderStatus.Planned;
 
+        /// <summary>Timestamp khi shipper xác nhận đã giao (dùng để tự động xác nhận sau 60 phút).</summary>
+        public DateTime? DeliveredAt { get; set; }
+
         /// <summary>True when meals were auto-selected (no user selection found).</summary>
         public bool IsAutoFilled { get; set; } = false;
 

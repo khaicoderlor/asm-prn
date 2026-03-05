@@ -71,11 +71,36 @@ public class OrdersModel : PageModel
         await _dashboardHub.Clients.Group("AdminDashboard").SendAsync("ReceiveDashboardUpdate");
 
         return new JsonResult(
-            new
-            {
-                success = true,
-                message = "Report submitted. Our team will resolve this shortly.",
-            }
+            new { success = true, message = "Report submitted. Our team will resolve this shortly." }
         );
+    }
+
+    public async Task<IActionResult> OnPostConfirmItemReceiptAsync(int orderItemId)
+    {
+        var (orderId, orderFullyConfirmed) = await _trackingService.ConfirmOrderItemReceiptAsync(orderItemId, UserId);
+
+        // Broadcast item status change
+        await _trackingHub.Clients.Group("Tracking_Admins")
+            .SendAsync("OrderItemStatusChanged", orderItemId, orderId, "ConfirmedByUser", (string?)null);
+        await _trackingHub.Clients.Group($"Tracking_User_{UserId}")
+            .SendAsync("OrderItemStatusChanged", orderItemId, orderId, "ConfirmedByUser", (string?)null);
+
+        if (orderFullyConfirmed)
+        {
+            await _orderHub.Clients.Group("Admins")
+                .SendAsync("ReceiveOrderStatusUpdate", orderId, "ConfirmedByUser", "Customer");
+            await _trackingHub.Clients.Group("Tracking_Admins")
+                .SendAsync("OrderStatusChanged", orderId, "ConfirmedByUser", "Customer");
+            await _trackingHub.Clients.Group($"Tracking_User_{UserId}")
+                .SendAsync("OrderStatusChanged", orderId, "ConfirmedByUser", "Customer");
+            var info = await _deliverySvc.GetOrderBroadcastInfoAsync(orderId);
+            if (info.HasValue && info.Value.ShipperId.HasValue)
+                await _trackingHub.Clients
+                    .Group($"Tracking_Shipper_{info.Value.ShipperId:D}".ToLowerInvariant())
+                    .SendAsync("OrderStatusChanged", orderId, "ConfirmedByUser", "Customer");
+        }
+
+        await _dashboardHub.Clients.Group("AdminDashboard").SendAsync("ReceiveDashboardUpdate");
+        return new JsonResult(new { success = true, message = "Đã xác nhận nhận món! 🎉", orderId, orderFullyConfirmed });
     }
 }

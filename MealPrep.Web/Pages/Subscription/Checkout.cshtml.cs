@@ -28,7 +28,7 @@ public class CheckoutModel : PageModel
     public int MealsPerDay { get; set; } = 2;
 
     [BindProperty]
-    public string DeliveryTimeSlot { get; set; } = "Morning";
+    public string DeliveryTimeSlot { get; set; } = "Afternoon";
 
     public PlanDto? SelectedPlan { get; private set; }
 

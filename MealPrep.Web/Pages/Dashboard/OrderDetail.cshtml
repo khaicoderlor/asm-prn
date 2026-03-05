@@ -77,7 +77,44 @@ else
                                 <span class="item-status-text text-xs text-gray-500">@item.Status</span>
                             </div>
                             <p class="font-medium">@item.MealName</p>
-                            @if (item.IsDelivered)
+                            @if (item.Status == OrderItemStatus.Delivered)
+                            {
+                                @if (item.ProofImageUrls?.Length > 0)
+                                {
+                                    <div class="flex gap-1 mt-1 item-proofs">
+                                        @foreach (var url in item.ProofImageUrls)
+                                        {
+                                            <img src="@url" alt="Proof" class="w-10 h-10 rounded object-cover cursor-pointer hover:opacity-80" onclick="showLightbox(this.src)" />
+                                        }
+                                    </div>
+                                }
+                                <div class="flex gap-1 mt-2" id="item-actions-@item.OrderItemId">
+                                    <button onclick="confirmItemReceipt(@item.OrderItemId, @o.OrderId)"
+                                            class="item-confirm-btn flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs rounded-lg transition"
+                                            id="item-confirm-@item.OrderItemId">
+                                        <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận
+                                    </button>
+                                    <button onclick="showReportModal(@o.OrderId)"
+                                            class="px-2 py-1 bg-red-400/10 hover:bg-red-400/20 text-red-400 text-xs rounded-lg transition"
+                                            title="Chưa nhận được món này">
+                                        <i class="bi bi-exclamation-triangle"></i>
+                                    </button>
+                                </div>
+                            }
+                            else if (item.Status == OrderItemStatus.ConfirmedByUser)
+                            {
+                                @if (item.ProofImageUrls?.Length > 0)
+                                {
+                                    <div class="flex gap-1 mt-1 item-proofs">
+                                        @foreach (var url in item.ProofImageUrls)
+                                        {
+                                            <img src="@url" alt="Proof" class="w-10 h-10 rounded object-cover cursor-pointer hover:opacity-80" onclick="showLightbox(this.src)" />
+                                        }
+                                    </div>
+                                }
+                                <p class="text-xs text-purple-400 mt-1"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</p>
+                            }
+                            else if (item.IsDelivered)
                             {
                                 <p class="text-xs text-emerald-400"><i class="bi bi-check-circle-fill me-1"></i>Đã giao</p>
                                 @if (item.ProofImageUrls?.Length > 0)
@@ -90,14 +127,19 @@ else
                                     </div>
                                 }
                             }
-                            @if (o.Status == OrderStatus.ConfirmedByUser && !item.HasRated)
+                            @{
+                                bool canRate = item.Status == OrderItemStatus.ConfirmedByUser
+                                           || item.Status == OrderItemStatus.Delivered
+                                           || o.Status == OrderStatus.Completed;
+                            }
+                            @if (canRate && !item.HasRated)
                             {
                                 <button type="button" onclick="openRatingModal(@item.OrderItemId, @item.MealId, '@item.MealName.Replace("'", "\\'")', '@item.DeliveryDate.ToString("yyyy-MM-dd")')"
                                         class="item-rate-btn mt-2 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs rounded-lg transition">
                                     <i class="bi bi-star me-1"></i> Đánh giá món
                                 </button>
                             }
-                            else if (o.Status == OrderStatus.ConfirmedByUser && item.HasRated)
+                            else if (canRate && item.HasRated)
                             {
                                 <p class="text-xs text-purple-400 mt-1"><i class="bi bi-patch-check-fill me-1"></i>Đã đánh giá</p>
                             }
@@ -105,21 +147,17 @@ else
                     </div>
                 }
             </div>
-            @if (o.Status == OrderStatus.Delivered)
-            {
-                <div class="flex gap-2 mt-4 pt-4 border-t border-white/10" id="order-@o.OrderId-actions">
-                    <button onclick="confirmReceipt(@o.OrderId)" class="flex-1 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl" id="confirm-@o.OrderId">
-                        <i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng
-                    </button>
-                    <button onclick="showReportModal(@o.OrderId)" class="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm rounded-xl">
-                        <i class="bi bi-exclamation-triangle me-1"></i> Chưa nhận được hàng
-                    </button>
-                </div>
-            }
-            else if (o.Status == OrderStatus.Disputed)
+            @* Xác nhận từng món inline bên trên — chỉ hiện Disputed ở cấp đơn *@
+            @if (o.Status == OrderStatus.Disputed)
             {
                 <div class="mt-4 pt-4 border-t border-white/10" id="order-@o.OrderId-actions">
                     <p class="text-amber-400 text-sm"><i class="bi bi-exclamation-triangle me-1"></i> Đơn đang tranh chấp. Admin sẽ xử lý sớm.</p>
+                </div>
+            }
+            else if (o.Status == OrderStatus.ConfirmedByUser)
+            {
+                <div class="mt-4 pt-4 border-t border-white/10" id="order-@o.OrderId-actions">
+                    <p class="text-xs text-purple-500 font-medium"><i class="bi bi-patch-check-fill me-1"></i> Đã xác nhận toàn bộ món</p>
                 </div>
             }
         </div>
@@ -188,6 +226,53 @@ else
                 showToast('Lỗi', 'error');
             }
         }
+
+        async function confirmItemReceipt(orderItemId, orderId) {
+            const btn = document.getElementById('item-confirm-' + orderItemId);
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="inline-block w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>'; }
+            try {
+                const r = await fetch('/Dashboard/Orders?handler=ConfirmItemReceipt&orderItemId=' + orderItemId, { method: 'POST', headers: { 'RequestVerificationToken': token } });
+                const d = await r.json();
+                if (d.success) {
+                    showToast(d.message);
+                    markItemConfirmedInUI(orderItemId);
+                    addRatingButtonsToItems(orderId, 'ConfirmedByUser');
+                    if (d.orderFullyConfirmed) {
+                        updateDetailStatus(d.orderId, 'ConfirmedByUser');
+                        setTimeout(() => showToast('🎉 Tất cả món đã được xác nhận!'), 600);
+                    }
+                } else {
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận'; }
+                    showToast(d.message || 'Lỗi', 'error');
+                }
+            } catch {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận'; }
+                showToast('Lỗi', 'error');
+            }
+        }
+
+        function markItemConfirmedInUI(orderItemId) {
+            const actionsDiv = document.getElementById('item-actions-' + orderItemId);
+            if (actionsDiv) {
+                actionsDiv.outerHTML = '<p class="text-xs text-purple-400 mt-1" id="item-confirmed-label-' + orderItemId + '"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</p>';
+            }
+            // Always ensure rating button is shown when not yet rated
+            const itemEl = document.getElementById('item-' + orderItemId);
+            if (!itemEl || itemEl.dataset.hasRated !== 'false') return;
+            const flex1 = itemEl.querySelector('.flex-1');
+            if (!flex1) return;
+            // Remove any stale rating button then re-add cleanly
+            flex1.querySelectorAll('.item-rate-btn').forEach(b => b.remove());
+            const mealId = itemEl.dataset.mealId;
+            const mealName = flex1.querySelector('.font-medium')?.textContent?.trim() || '';
+            const deliveryDate = itemEl.dataset.deliveryDate || '';
+            const rateBtn = document.createElement('button');
+            rateBtn.type = 'button';
+            rateBtn.className = 'item-rate-btn mt-2 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs rounded-lg transition';
+            rateBtn.innerHTML = '<i class="bi bi-star me-1"></i> Đánh giá món';
+            rateBtn.onclick = () => openRatingModal(orderItemId, parseInt(mealId, 10), mealName, deliveryDate);
+            flex1.appendChild(rateBtn);
+        }
         const STATUS_LABELS = { Planned: 'Planned', Preparing: 'Preparing', Delivering: 'Delivering', Delivered: 'Delivered', Cancelled: 'Cancelled', ConfirmedByUser: 'Đã xác nhận', Disputed: 'Tranh chấp' };
         function updateDetailStatus(orderId, newStatus) {
             const card = document.querySelector('[data-order-id="' + orderId + '"]');
@@ -199,15 +284,9 @@ else
                 badge.textContent = map[newStatus]?.label ?? newStatus;
                 badge.className = 'order-status-badge px-3 py-1 rounded-lg text-xs font-medium ' + (map[newStatus]?.badge ?? 'bg-gray-500/10 text-gray-400');
             }
-            const deliveredActionsHtml = '<div class="flex gap-2 mt-4 pt-4 border-t border-white/10" id="order-' + orderId + '-actions"><button onclick="confirmReceipt(' + orderId + ')" class="flex-1 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl" id="confirm-' + orderId + '"><i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng</button><button onclick="showReportModal(' + orderId + ')" class="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm rounded-xl"><i class="bi bi-exclamation-triangle me-1"></i> Chưa nhận được hàng</button></div>';
+            const deliveredActionsHtml = null; // per-item flow; no order-level Delivered actions
             if (newStatus === 'Delivered') {
-                if (actions) {
-                    actions.outerHTML = deliveredActionsHtml;
-                } else {
-                    const div = document.createElement('div');
-                    div.innerHTML = deliveredActionsHtml;
-                    card.appendChild(div.firstElementChild);
-                }
+                // Items will individually show confirm buttons via updateItemStatus
             } else if (newStatus === 'Disputed') {
                 const disputedHtml = '<div class="mt-4 pt-4 border-t border-white/10" id="order-' + orderId + '-actions"><p class="text-amber-400 text-sm"><i class="bi bi-exclamation-triangle me-1"></i> Đơn đang tranh chấp. Admin sẽ xử lý sớm.</p></div>';
                 if (actions) actions.outerHTML = disputedHtml;
@@ -215,9 +294,12 @@ else
             } else if (actions) {
                 if (newStatus === 'ConfirmedByUser') actions.outerHTML = '<span class="text-xs text-purple-500 font-medium"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</span>';
             }
-            if (newStatus === 'ConfirmedByUser') addRatingButtonsToItems(orderId);
+            if (newStatus === 'ConfirmedByUser') addRatingButtonsToItems(orderId, newStatus);
         }
-        function addRatingButtonsToItems(orderId) {
+        const RATEABLE_STATUSES = ['Delivered', 'ConfirmedByUser', 'Completed'];
+        function addRatingButtonsToItems(orderId, status) {
+            // Chỉ thêm nút rating khi order ở trạng thái có thể đánh giá
+            if (status && !RATEABLE_STATUSES.includes(status)) return;
             const card = document.querySelector('[data-order-id="' + orderId + '"]');
             if (!card) return;
             card.querySelectorAll('[data-order-item-id][data-has-rated="false"]').forEach(itemEl => {
@@ -311,22 +393,43 @@ else
             if (!itemEl || orderId !== _orderId) return;
             const statusSpan = itemEl.querySelector('.item-status-text');
             if (statusSpan) statusSpan.textContent = status || '';
-            if (status === 'Delivered' && proofUrl) {
-                const existing = itemEl.querySelector('.text-xs.text-emerald-400');
-                if (!existing) {
-                    const flex1 = itemEl.querySelector('.flex-1');
-                    const p = document.createElement('p');
-                    p.className = 'text-xs text-emerald-400';
-                    p.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Đã giao';
-                    flex1.appendChild(p);
+            if (status === 'Delivered') {
+                const flex1 = itemEl.querySelector('.flex-1');
+                if (!flex1) return;
+                // Add proof image if provided
+                if (proofUrl) {
+                    const proofDiv = itemEl.querySelector('.item-proofs') || (function () {
+                        const d = document.createElement('div'); d.className = 'flex gap-1 mt-1 item-proofs';
+                        flex1.appendChild(d); return d;
+                    })();
+                    const img = document.createElement('img');
+                    img.src = proofUrl; img.alt = 'Proof';
+                    img.className = 'w-10 h-10 rounded object-cover cursor-pointer hover:opacity-80';
+                    img.onclick = () => showLightbox(proofUrl);
+                    proofDiv.appendChild(img);
                 }
-                const proofDiv = itemEl.querySelector('.item-proofs') || (function(){ const d = document.createElement('div'); d.className = 'flex gap-1 mt-1 item-proofs'; itemEl.querySelector('.flex-1').appendChild(d); return d; })();
-                const img = document.createElement('img');
-                img.src = proofUrl;
-                img.alt = 'Proof';
-                img.className = 'w-10 h-10 rounded object-cover cursor-pointer hover:opacity-80';
-                img.onclick = () => showLightbox(proofUrl);
-                proofDiv.appendChild(img);
+                // Inject per-item confirm button
+                if (!document.getElementById('item-actions-' + orderItemId)) {
+                    const div = document.createElement('div');
+                    div.id = 'item-actions-' + orderItemId;
+                    div.className = 'flex gap-1 mt-2';
+                    div.innerHTML = `
+                        <button onclick="confirmItemReceipt(${orderItemId}, ${orderId})"
+                                class="item-confirm-btn flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs rounded-lg transition"
+                                id="item-confirm-${orderItemId}">
+                            <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận
+                        </button>
+                        <button onclick="showReportModal(${orderId})"
+                                class="px-2 py-1 bg-red-400/10 hover:bg-red-400/20 text-red-400 text-xs rounded-lg transition"
+                                title="Chưa nhận được món">
+                            <i class="bi bi-exclamation-triangle"></i>
+                        </button>`;
+                    flex1.appendChild(div);
+                    showToast('🍽️ Món ăn vừa được giao! Vui lòng xác nhận.');
+                }
+            }
+            if (status === 'ConfirmedByUser') {
+                markItemConfirmedInUI(orderItemId);
             }
         }
         function showReportModal(id) {

@@ -253,6 +253,9 @@ namespace MealPrep.DAL.Migrations
                     b.Property<DateOnly>("DeliveryDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsAutoFilled")
                         .HasColumnType("boolean");
 

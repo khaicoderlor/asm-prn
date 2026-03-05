@@ -41,6 +41,7 @@ public interface IOrderTrackingService
     Task<List<UserOrderDto>> GetUserOrdersAsync(Guid userId, int take = 20);
     Task<UserOrderDto?> GetOrderDetailAsync(int orderId, Guid userId);
     Task ConfirmReceiptAsync(int orderId, Guid userId);
+    Task<(int orderId, bool orderFullyConfirmed)> ConfirmOrderItemReceiptAsync(int orderItemId, Guid userId);
     Task ReportMissingOrderAsync(int orderId, Guid userId, string note);
     Task TryAutoConfirmDeliveredOrdersAsync();
 }
@@ -111,27 +112,73 @@ public class OrderTrackingService : IOrderTrackingService
     public async Task ConfirmReceiptAsync(int orderId, Guid userId)
     {
         var order =
-            await _ctx.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId)
+            await _ctx.Orders.Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId)
             ?? throw new InvalidOperationException("Order not found.");
 
         if (order.Status != OrderStatus.Delivered && order.Status != OrderStatus.Disputed)
             throw new InvalidOperationException("Chỉ có thể xác nhận đơn đã giao hoặc đang tranh chấp.");
 
         order.Status = OrderStatus.ConfirmedByUser;
+        // Đồng bộ tất cả items chưa xác nhận → ConfirmedByUser
+        foreach (var item in order.Items.Where(i => i.Status == OrderItemStatus.Delivered))
+            item.Status = OrderItemStatus.ConfirmedByUser;
         await _ctx.SaveChangesAsync();
     }
 
     public async Task TryAutoConfirmDeliveredOrdersAsync()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var orders = await _ctx.Orders
-            .Where(o => o.Status == OrderStatus.Delivered && o.DeliveryDate < today)
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddMinutes(-60);
+        bool changed = false;
+
+        // 1. Auto-confirm từng OrderItem đã giao quá 60 phút
+        var deliveredItems = await _ctx.OrderItems
+            .Include(oi => oi.Order).ThenInclude(o => o!.Items)
+            .Where(oi => oi.Status == OrderItemStatus.Delivered
+                         && oi.DeliveredAt != null
+                         && oi.DeliveredAt <= cutoff)
             .ToListAsync();
-        foreach (var o in orders)
+
+        var affectedOrderIds = new HashSet<int>();
+        foreach (var item in deliveredItems)
         {
-            o.Status = OrderStatus.ConfirmedByUser;
+            item.Status = OrderItemStatus.ConfirmedByUser;
+            affectedOrderIds.Add(item.OrderId);
+            changed = true;
         }
-        if (orders.Count > 0)
+
+        // Kiểm tra đơn nào tất cả items đã xác nhận → cập nhật Order.Status
+        foreach (var oid in affectedOrderIds)
+        {
+            var ord = await _ctx.Orders.Include(o => o.Items).FirstAsync(o => o.Id == oid);
+            if (ord.Items.All(i => i.Status == OrderItemStatus.ConfirmedByUser
+                                   || i.Status == OrderItemStatus.Cancelled))
+                ord.Status = OrderStatus.ConfirmedByUser;
+        }
+
+        // 2. Order.Status == Delivered mà chưa có DeliveredAt → set timestamp, bắt đầu đếm
+        var ordersNoTs = await _ctx.Orders
+            .Where(o => o.Status == OrderStatus.Delivered && o.DeliveredAt == null)
+            .ToListAsync();
+        foreach (var o in ordersNoTs) { o.DeliveredAt = now; changed = true; }
+
+        // 3. Fallback: Order.Status == Delivered đã quá 60 phút → auto-confirm cả đơn
+        var ordersPastCutoff = await _ctx.Orders
+            .Include(o => o.Items)
+            .Where(o => o.Status == OrderStatus.Delivered
+                        && o.DeliveredAt != null
+                        && o.DeliveredAt <= cutoff)
+            .ToListAsync();
+        foreach (var o in ordersPastCutoff)
+        {
+            foreach (var item in o.Items.Where(i => i.Status == OrderItemStatus.Delivered))
+                item.Status = OrderItemStatus.ConfirmedByUser;
+            o.Status = OrderStatus.ConfirmedByUser;
+            changed = true;
+        }
+
+        if (changed)
             await _ctx.SaveChangesAsync();
     }
 
@@ -141,12 +188,32 @@ public class OrderTrackingService : IOrderTrackingService
             await _ctx.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId)
             ?? throw new InvalidOperationException("Order not found.");
 
-        // Flag as disputed — store note in subscription's UpdatedAt as a workaround
-        // Best practice: add DisputeNote field in a future migration
         order.Status = OrderStatus.Disputed;
         await _ctx.SaveChangesAsync();
+    }
 
-        // Log as a NutritionLog is not appropriate — store as PaymentTransaction note
-        // For now the status change is sufficient for admin visibility
+    public async Task<(int orderId, bool orderFullyConfirmed)> ConfirmOrderItemReceiptAsync(
+        int orderItemId, Guid userId)
+    {
+        var item = await _ctx.OrderItems
+            .Include(oi => oi.Order).ThenInclude(o => o!.Items)
+            .FirstOrDefaultAsync(oi => oi.Id == orderItemId && oi.Order!.UserId == userId)
+            ?? throw new InvalidOperationException("Order item not found.");
+
+        if (item.Status != OrderItemStatus.Delivered)
+            throw new InvalidOperationException("Chỉ có thể xác nhận món đã được giao.");
+
+        item.Status = OrderItemStatus.ConfirmedByUser;
+
+        var order = item.Order!;
+        bool allConfirmed = order.Items.All(
+            i => i.Status == OrderItemStatus.ConfirmedByUser
+              || i.Status == OrderItemStatus.Cancelled);
+
+        if (allConfirmed)
+            order.Status = OrderStatus.ConfirmedByUser;
+
+        await _ctx.SaveChangesAsync();
+        return (order.Id, allConfirmed);
     }
 }

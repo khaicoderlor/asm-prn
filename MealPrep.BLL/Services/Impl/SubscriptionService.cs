@@ -238,9 +238,18 @@ public class SubscriptionService : ISubscriptionService
 
         var subscriptionId = payment.SubscriptionId;
 
-        // Idempotency guard
+        // Idempotency guard: payment đã Paid nhưng subscription có thể chưa được Active
+        // (do IPN chạy trước nhưng bị lỗi midway) — vẫn phải đảm bảo subscription được Active.
         if (payment.Status == "Paid")
+        {
+            if (payment.Subscription != null && payment.Subscription.Status != SubscriptionStatus.Active)
+            {
+                payment.Subscription.Status = SubscriptionStatus.Active;
+                payment.Subscription.UpdatedAt = DateTime.UtcNow;
+                await _ctx.SaveChangesAsync();
+            }
             return (true, subscriptionId);
+        }
 
         var txLog = new PaymentTransaction
         {
@@ -274,8 +283,9 @@ public class SubscriptionService : ISubscriptionService
     public async Task<bool> HandleMomoCallbackAsync(MomoCallbackDto callback)
     {
         // Build raw signature string for verification
+        // Lưu ý: accessKey phải dùng key thật từ config, KHÔNG dùng callback.PartnerCode
         var rawData =
-            $"accessKey={callback.PartnerCode}&amount={callback.Amount}&extraData={callback.ExtraData}&message={callback.Message}&orderId={callback.OrderId}&orderInfo={callback.OrderInfo}&orderType={callback.OrderType}&partnerCode={callback.PartnerCode}&payType={callback.PayType}&requestId={callback.RequestId}&responseTime={callback.ResponseTime}&resultCode={callback.ResultCode}&transId={callback.TransId}";
+            $"accessKey={_momoService.AccessKey}&amount={callback.Amount}&extraData={callback.ExtraData}&message={callback.Message}&orderId={callback.OrderId}&orderInfo={callback.OrderInfo}&orderType={callback.OrderType}&partnerCode={callback.PartnerCode}&payType={callback.PayType}&requestId={callback.RequestId}&responseTime={callback.ResponseTime}&resultCode={callback.ResultCode}&transId={callback.TransId}";
 
         if (!_momoService.VerifySignature(rawData, callback.Signature))
             return false;

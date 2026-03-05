@@ -72,7 +72,7 @@ else
                 <div class="space-y-2 mb-4">
                     @foreach (var item in order.Items)
                     {
-                        <div class="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03]" data-order-item-id="@item.OrderItemId" id="item-@item.OrderItemId">
+                        <div class="flex items-center gap-3 p-3 rounded-xl bg-white/[0.03]" data-order-item-id="@item.OrderItemId" data-has-rated="@(item.HasRated ? "true" : "false")" data-order-id="@order.OrderId" id="item-@item.OrderItemId">
                             @if (item.MealImages?.Length > 0)
                             {
                                 <img src="@item.MealImages[0]" alt="@item.MealName"
@@ -88,7 +88,45 @@ else
                                     <span class="item-status-text text-xs text-gray-500">@item.Status</span>
                                 </div>
                                 <p class="text-sm font-medium truncate">@item.MealName</p>
-                                @if (item.IsDelivered)
+                                @if (item.Status == OrderItemStatus.Delivered)
+                                {
+                                    <div class="flex gap-1 mt-1" id="item-actions-@item.OrderItemId">
+                                        <button onclick="confirmItemReceipt(@item.OrderItemId, @order.OrderId)"
+                                                class="item-confirm-btn flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs rounded-lg transition"
+                                                id="item-confirm-@item.OrderItemId">
+                                            <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận
+                                        </button>
+                                        <button onclick="showReportModal(@order.OrderId)"
+                                                class="px-2 py-1 bg-red-400/10 hover:bg-red-400/20 text-red-400 text-xs rounded-lg transition"
+                                                title="Chưa nhận được món này">
+                                            <i class="bi bi-exclamation-triangle"></i>
+                                        </button>
+                                    </div>
+                                    @if (!item.HasRated)
+                                    {
+                                        <a href="/Dashboard/OrderDetail?OrderId=@order.OrderId#item-@item.OrderItemId"
+                                           class="item-rate-link inline-flex items-center gap-1 mt-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs rounded-lg transition"
+                                           title="Đánh giá món (xác nhận trước)">
+                                            <i class="bi bi-star"></i> Đánh giá
+                                        </a>
+                                    }
+                                }
+                                else if (item.Status == OrderItemStatus.ConfirmedByUser)
+                                {
+                                    <p class="text-xs text-purple-400 mt-1" id="item-confirmed-label-@item.OrderItemId"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</p>
+                                    @if (!item.HasRated)
+                                    {
+                                        <a href="/Dashboard/OrderDetail?OrderId=@order.OrderId#item-@item.OrderItemId"
+                                           class="item-rate-link inline-flex items-center gap-1 mt-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs rounded-lg transition">
+                                            <i class="bi bi-star"></i> Đánh giá
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-xs text-purple-400 mt-1"><i class="bi bi-patch-check-fill me-1"></i>Đã đánh giá</p>
+                                    }
+                                }
+                                else if (item.IsDelivered)
                                 {
                                     <p class="text-xs text-emerald-400"><i class="bi bi-check-circle-fill me-1"></i>Đã giao</p>
                                 }
@@ -97,31 +135,23 @@ else
                     }
                 </div>
 
-                <!-- Actions: Delivered = confirm + dispute; Disputed = confirm only (sau khi Admin xử lý) -->
-                @if (order.Status == OrderStatus.Delivered)
+                @* Xác nhận từng món làm inline bên trên — chỉ hiện action cấp đơn khi Disputed hoặc ConfirmedByUser *@
+                @if (order.Status == OrderStatus.Disputed)
                 {
-                    <div class="flex gap-2" id="order-@order.OrderId-actions">
+                    <div class="mt-2" id="order-@order.OrderId-actions">
+                        <p class="text-xs text-amber-400 mb-2"><i class="bi bi-exclamation-triangle me-1"></i>Đơn đang tranh chấp. Sau khi Admin xử lý xong, xin bấm xác nhận.</p>
                         <button onclick="confirmReceipt(@order.OrderId)"
-                                class="flex-1 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl transition"
+                                class="w-full px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl transition"
                                 id="confirm-@order.OrderId">
                             <i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng
-                        </button>
-                        <button onclick="showReportModal(@order.OrderId)"
-                                class="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm rounded-xl transition">
-                            <i class="bi bi-exclamation-triangle me-1"></i> Chưa nhận được hàng
                         </button>
                     </div>
                 }
-                else if (order.Status == OrderStatus.Disputed)
+                else if (order.Status == OrderStatus.ConfirmedByUser)
                 {
-                    <div class="flex gap-2" id="order-@order.OrderId-actions">
-                        <p class="text-xs text-amber-400 mb-1">Đơn đang tranh chấp. Sau khi Admin xử lý xong, xin bấm xác nhận.</p>
-                        <button onclick="confirmReceipt(@order.OrderId)"
-                                class="flex-1 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl transition"
-                                id="confirm-@order.OrderId">
-                            <i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng
-                        </button>
-                    </div>
+                    <p class="text-xs text-purple-500 font-medium mt-2" id="order-@order.OrderId-actions">
+                        <i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận toàn bộ món
+                    </p>
                 }
             </div>
         }
@@ -154,9 +184,7 @@ else
 
         async function confirmReceipt(orderId) {
             const btn = document.getElementById(`confirm-${orderId}`);
-            btn.disabled = true;
-            btn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>';
-
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>'; }
             try {
                 const res = await fetch(`?handler=ConfirmReceipt&orderId=${orderId}`, {
                     method: 'POST',
@@ -167,14 +195,54 @@ else
                     showToast(data.message);
                     updateUserOrderStatus(orderId, 'ConfirmedByUser');
                 } else {
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng';
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng'; }
                 }
             } catch {
                 showToast('Lỗi kết nối.', 'error');
-                btn.disabled = false;
-                btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng';
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng'; }
             }
+        }
+
+        async function confirmItemReceipt(orderItemId, orderId) {
+            const btn = document.getElementById(`item-confirm-${orderItemId}`);
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="inline-block w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>'; }
+            try {
+                const res = await fetch(`?handler=ConfirmItemReceipt&orderItemId=${orderItemId}`, {
+                    method: 'POST', headers: { 'RequestVerificationToken': token }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message);
+                    markItemConfirmedInUI(orderItemId);
+                    if (data.orderFullyConfirmed) {
+                        updateUserOrderStatus(data.orderId, 'ConfirmedByUser');
+                        setTimeout(() => showToast('🎉 Tất cả món đã được xác nhận!'), 600);
+                    }
+                } else {
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận'; }
+                }
+            } catch {
+                showToast('Lỗi kết nối.', 'error');
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận'; }
+            }
+        }
+
+        function markItemConfirmedInUI(orderItemId) {
+            const actionsDiv = document.getElementById(`item-actions-${orderItemId}`);
+            if (actionsDiv) {
+                actionsDiv.outerHTML = `<p class="text-xs text-purple-400 mt-1" id="item-confirmed-label-${orderItemId}"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</p>`;
+            }
+            // Show rating link (→ OrderDetail) if not yet rated
+            const itemEl = document.getElementById(`item-${orderItemId}`);
+            if (!itemEl || itemEl.dataset.hasRated !== 'false') return;
+            const flex1 = itemEl.querySelector('.flex-1.min-w-0');
+            if (!flex1 || flex1.querySelector('.item-rate-link')) return;
+            const orderId = itemEl.dataset.orderId;
+            const link = document.createElement('a');
+            link.href = `/Dashboard/OrderDetail?OrderId=${orderId}#item-${orderItemId}`;
+            link.className = 'item-rate-link inline-flex items-center gap-1 mt-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs rounded-lg transition';
+            link.innerHTML = '<i class="bi bi-star"></i> Đánh giá';
+            flex1.appendChild(link);
         }
 
         function showReportModal(orderId) {
@@ -229,11 +297,12 @@ else
             }
             if (newStatus === 'ConfirmedByUser') {
                 const actions = document.getElementById(`order-${orderId}-actions`);
-                if (actions) actions.outerHTML = '<span class="text-xs text-purple-500 font-medium"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận</span>';
+                if (actions) actions.outerHTML = '<p class="text-xs text-purple-500 font-medium mt-2"><i class="bi bi-patch-check-fill me-1"></i>Đã xác nhận toàn bộ món</p>';
             }
             if (newStatus === 'Disputed') {
                 const actions = document.getElementById(`order-${orderId}-actions`);
-                if (actions) actions.outerHTML = '<p class="text-xs text-amber-400 mb-1">Đơn đang tranh chấp. Sau khi Admin xử lý xong, xin bấm xác nhận.</p><button onclick="confirmReceipt(' + orderId + ')" class="flex-1 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl" id="confirm-' + orderId + '"><i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng</button>';
+                const html = `<div class="mt-2" id="order-${orderId}-actions"><p class="text-xs text-amber-400 mb-2"><i class="bi bi-exclamation-triangle me-1"></i>Đơn đang tranh chấp. Sau khi Admin xử lý xong, xin bấm xác nhận.</p><button onclick="confirmReceipt(${orderId})" class="w-full px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm rounded-xl" id="confirm-${orderId}"><i class="bi bi-check2-circle me-1"></i> Xác nhận đã nhận hàng</button></div>`;
+                if (actions) actions.outerHTML = html;
             }
         }
 
@@ -253,18 +322,47 @@ else
             const statusEl = itemEl.querySelector('.item-status-text');
             if (statusEl) statusEl.textContent = status || '';
             const inner = itemEl.querySelector('.flex-1.min-w-0');
-            if (inner) {
-                let badge = inner.querySelector('.text-emerald-400');
-                if ((status === 'Delivered' || proofUrl) && !badge) {
-                    const p = document.createElement('p');
-                    p.className = 'text-xs text-emerald-400';
-                    p.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Đã giao';
-                    inner.appendChild(p);
+            if (!inner) return;
+            if (status === 'Delivered') {
+                // Inject per-item confirm button
+                inner.querySelectorAll('.text-emerald-400, [id^="item-actions-"]').forEach(el => el.remove());
+                const div = document.createElement('div');
+                div.id = `item-actions-${orderItemId}`;
+                div.className = 'flex gap-1 mt-1';
+                div.innerHTML = `
+                    <button onclick="confirmItemReceipt(${orderItemId}, ${orderId})"
+                            class="item-confirm-btn flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs rounded-lg transition"
+                            id="item-confirm-${orderItemId}">
+                        <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận
+                    </button>
+                    <button onclick="showReportModal(${orderId})"
+                            class="px-2 py-1 bg-red-400/10 hover:bg-red-400/20 text-red-400 text-xs rounded-lg transition"
+                            title="Chưa nhận được món">
+                        <i class="bi bi-exclamation-triangle"></i>
+                    </button>`;
+                inner.appendChild(div);
+                // Inject rating link if not yet rated
+                if (itemEl.dataset.hasRated === 'false' && !inner.querySelector('.item-rate-link')) {
+                    const link = document.createElement('a');
+                    link.href = `/Dashboard/OrderDetail?OrderId=${orderId}#item-${orderItemId}`;
+                    link.className = 'item-rate-link inline-flex items-center gap-1 mt-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs rounded-lg transition';
+                    link.innerHTML = '<i class="bi bi-star"></i> Đánh giá';
+                    link.title = 'Đánh giá món (xác nhận trước)';
+                    inner.appendChild(link);
                 }
+                showToast('🍽️ Món ăn vừa được giao! Vui lòng xác nhận.');
+            }
+            if (status === 'ConfirmedByUser') {
+                markItemConfirmedInUI(orderItemId);
             }
         });
         trackConn.on('OrderStatusChanged', (orderId, status, source) => {
-            if (typeof orderId === 'number') updateUserOrderStatus(orderId, status);
+            if (typeof orderId === 'number') {
+                updateUserOrderStatus(orderId, status);
+                if (status === 'Delivered') {
+                    showToast(`📦 Đơn #${orderId} đã giao! Hãy xác nhận từng món bên dưới.`);
+                }
+            }
         });
 
         orderConn.start().catch(console.error);
